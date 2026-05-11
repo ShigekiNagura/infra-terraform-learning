@@ -1,0 +1,103 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(terraform fmt:*)",
+      "Bash(terraform validate:*)",
+      "Bash(terraform plan:*)",
+      "Bash(terraform init:*)",
+      "Bash(terraform state list:*)",
+      "Bash(terraform state show:*)",
+      "Bash(terraform output:*)",
+      "Bash(terraform version:*)",
+      "Bash(terraform providers:*)",
+      "Bash(find:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(grep:*)",
+      "Bash(git status:*)",
+      "Bash(git log:*)",
+      "Bash(git diff:*)",
+      "Bash(git branch:*)",
+      "Bash(aws sts get-caller-identity:*)",
+      "Bash(aws configure list:*)"
+    ],
+    "deny": [
+      "Bash(terraform apply -auto-approve:*)",
+      "Bash(terraform destroy -auto-approve:*)",
+      "Bash(rm -rf:*)",
+      "Bash(rm -r:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push --force-with-lease:*)",
+      "Bash(git reset --hard:*)",
+      "Bash(git clean:*)",
+      "Bash(chmod 777:*)",
+      "Bash(chown:*)"
+    ]
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_INPUT\" in *terraform\\ apply\\ -auto-approve*|*terraform\\ destroy\\ -auto-approve*) echo 'BLOCK: -auto-approve は禁止されています。必ずユーザーが確認してから適用してください。' && exit 2 ;; esac",
+            "description": "terraform apply/destroy の -auto-approve をブロック"
+          },
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_INPUT\" in *rm\\ -rf*|*rm\\ -r\\ /*) echo 'BLOCK: 広範囲の削除コマンドは禁止されています。' && exit 2 ;; esac",
+            "description": "広範囲の rm コマンドをブロック"
+          },
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_INPUT\" in *\\.env*|*credentials*|*secrets*|*\\.pem*|*\\.key*|*tfstate*) case \"$CLAUDE_TOOL_INPUT\" in *cat\\ *|*head\\ *|*tail\\ *|*less\\ *|*more\\ *|*nano\\ *|*vim\\ *|*code\\ *) echo 'BLOCK: 機密ファイルの読み取りは禁止されています。' && exit 2 ;; esac ;; esac",
+            "description": "機密ファイルの内容読み取りをブロック"
+          },
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_INPUT\" in *curl\\ *-X\\ POST*|*curl\\ *-X\\ PUT*|*curl\\ *-X\\ PATCH*|*curl\\ *--data*|*curl\\ *-d\\ *|*wget\\ --post*) echo 'BLOCK: 外部サービスへのデータ送信は禁止されています。' && exit 2 ;; esac",
+            "description": "外部へのデータ送信をブロック"
+          },
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_INPUT\" in *npm\\ install*|*pip\\ install*|*brew\\ install*|*apt\\ install*|*cargo\\ install*) echo 'BLOCK: パッケージのインストールはユーザーの許可が必要です。' && exit 2 ;; esac",
+            "description": "パッケージの自動インストールをブロック"
+          }
+        ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_INPUT\" in *\\.env*|*credentials*|*secrets*|*service-account*|*\\.pem*|*\\.key*|*\\.p12*|*\\.pfx*|*tfstate*|*\\.ssh*|*\\.gnupg*|*\\.aws/credentials*) echo 'BLOCK: 機密ファイルの読み取りは禁止されています。' && exit 2 ;; esac",
+            "description": "Read ツールによる機密ファイルの読み取りをブロック"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_INPUT\" in *\\.env*|*credentials*|*secrets*|*service-account*|*\\.pem*|*\\.key*|*tfstate*) echo 'BLOCK: 機密ファイルの編集は禁止されています。' && exit 2 ;; esac",
+            "description": "Edit ツールによる機密ファイルの編集をブロック"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \"$CLAUDE_TOOL_INPUT\" in *.tf|*.tf.json) cd /Users/shigezou46/Project/infra/infra-terraform-learning && terraform fmt -check -diff \"$(echo $CLAUDE_TOOL_INPUT | grep -o '[^ ]*\\.tf[^ ]*')\" 2>/dev/null || echo 'WARNING: terraform fmt のフォーマットと差異があります。terraform fmt を実行してください。' ;; esac; exit 0",
+            "description": ".tf ファイル書き込み後にフォーマットチェック"
+          }
+        ]
+      }
+    ]
+  }
+}
